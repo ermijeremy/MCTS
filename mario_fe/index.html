@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MCTS Mario — Live Tree Visualizer</title>
+    <link rel="stylesheet" href="style.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=DM+Mono:wght@300;400;500&display=swap"
+        rel="stylesheet" />
+</head>
+
+<body>
+
+    <!-- ═══ SCANLINE overlay ═══ -->
+    <div class="scanlines" aria-hidden="true"></div>
+
+    <!-- ═══ HEADER ═══ -->
+    <header>
+        <div class="header-left">
+            <span class="pixel-logo">MCTS</span>
+            <span class="header-sep">×</span>
+            <span class="pixel-sub">MARIO</span>
+        </div>
+        <div class="header-center">
+            <div class="phase-strip" id="phaseStrip">
+                <div class="phase-pill" data-phase="select">① SELECT</div>
+                <div class="phase-arrow">▶</div>
+                <div class="phase-pill" data-phase="expand">② EXPAND</div>
+                <div class="phase-arrow">▶</div>
+                <div class="phase-pill" data-phase="simulate">③ SIMULATE</div>
+                <div class="phase-arrow">▶</div>
+                <div class="phase-pill" data-phase="backprop">④ BACKPROP</div>
+            </div>
+        </div>
+        <div class="header-right">
+            <div class="hud-chip" id="iterChip">
+                <span class="chip-label">ITERS</span>
+                <span class="chip-val" id="iterCount">0</span>
+            </div>
+            <div class="hud-chip" id="scoreChip">
+                <span class="chip-label">SCORE</span>
+                <span class="chip-val" id="scoreVal">0</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ═══ TABS ═══ -->
+    <nav class="tab-bar" aria-label="Page sections">
+        <button class="tab-btn active" type="button" data-tab="simulator">SIMULATOR</button>
+        <button class="tab-btn" type="button" data-tab="intro">INTRO</button>
+        <button class="tab-btn" type="button" data-tab="about">ABOUT</button>
+    </nav>
+
+    <section class="tab-panel active" id="simulatorTab">
+        <!-- ═══ MAIN LAYOUT ═══ -->
+        <main>
+
+            <!-- ── LEFT: game + controls ── -->
+            <section class="left-col">
+
+                <!-- Game canvas -->
+                <div class="game-wrap">
+                    <canvas id="gameCanvas" width="700" height="280"></canvas>
+                    <div class="game-overlay" id="gameOverlay" style="display:none">
+                        <div class="overlay-text" id="overlayText"></div>
+                        <button class="pixel-btn" id="restartBtn">▶ RESTART</button>
+                    </div>
+                </div>
+
+                <!-- Controls -->
+                <div class="controls-bar">
+                    <button class="pixel-btn primary" id="playBtn">▶ PLAY</button>
+                    <button class="pixel-btn" id="stepBtn">STEP</button>
+                    <button class="pixel-btn danger" id="resetBtn">RESET</button>
+
+                    <div class="slider-group">
+                        <label class="slider-label">SPEED</label>
+                        <input type="range" id="speedSlider" min="1" max="20" value="6" />
+                        <span class="slider-val" id="speedVal">6</span>
+                    </div>
+                    <div class="slider-group">
+                        <label class="slider-label">ITERS/STEP</label>
+                        <input type="range" id="itersSlider" min="50" max="800" step="50" value="200" />
+                        <span class="slider-val" id="itersVal">200</span>
+                    </div>
+                </div>
+
+                <!-- Stats row -->
+                <div class="stats-row">
+                    <div class="stat-card">
+                        <div class="stat-label">MARIO X</div>
+                        <div class="stat-val" id="statX">0.0</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">BATTERY</div>
+                        <div class="stat-val" id="statStep">0</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">ACTION</div>
+                        <div class="stat-val accent" id="statAction">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">TREE NODES</div>
+                        <div class="stat-val" id="statNodes">1</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">BEST Q</div>
+                        <div class="stat-val" id="statBestQ">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">OUTCOME</div>
+                        <div class="stat-val" id="statOutcome">—</div>
+                    </div>
+                </div>
+
+                <!-- Phase description -->
+                <div class="phase-desc-box">
+                    <div class="phase-desc-label" id="phaseLabel">READY</div>
+                    <div class="phase-desc-text" id="phaseText">
+                        Press PLAY to start the MCTS agent. Each tick: MCTS runs N iterations from the current state,
+                        picks
+                        the best action, Mario moves.
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- ── RIGHT: MCTS tree ── -->
+            <section class="right-col">
+                <div class="tree-header">
+                    <span class="tree-title">MCTS SEARCH TREE</span>
+                    <div class="tree-legend">
+                        <span class="leg-item"><span class="leg-dot" style="background:#f7c948"></span>High Q</span>
+                        <span class="leg-item"><span class="leg-dot" style="background:#38d9a9"></span>Med Q</span>
+                        <span class="leg-item"><span class="leg-dot" style="background:#ff6b6b"></span>Low Q</span>
+                        <span class="leg-item"><span class="leg-dot"
+                                style="background:#fff;border:2px solid #f7c948"></span>Best path</span>
+                    </div>
+                </div>
+                <div class="tree-wrap">
+                    <canvas id="treeCanvas" width="480" height="560"></canvas>
+                </div>
+                <div class="tree-footer">
+                    <div class="action-chips" id="actionChips">
+                        <!-- populated by JS -->
+                    </div>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- ═══ LOG ═══ -->
+        <footer class="log-footer">
+            <div class="log-label">// MCTS LOG</div>
+            <div class="log-scroll" id="logScroll"></div>
+        </footer>
+    </section>
+
+    <section class="tab-panel info-panel" id="introTab">
+        <div class="info-shell">
+            <div class="info-kicker">// INTRODUCTION</div>
+            <h1>Monte Carlo Tree Search</h1>
+            <p class="info-lead">
+                Monte Carlo Tree Search, or MCTS, is a planning algorithm for choosing strong actions in large decision
+                spaces. It builds a search tree from the current state and uses many fast simulations to discover which
+                choices are most promising.
+            </p>
+
+            <div class="info-grid">
+                <article class="info-card">
+                    <h2>What is MCTS?</h2>
+                    <p>
+                        MCTS treats decision making as a tree. Each node is a game state, each edge is an action, and
+                        each simulation estimates how valuable that path might be. Instead of searching every possible
+                        future, it spends more time on branches that look useful.
+                    </p>
+                </article>
+                <article class="info-card">
+                    <h2>How MCTS works</h2>
+                    <p>
+                        The algorithm repeats a loop: move through the existing tree, add a new possibility, test it
+                        with a rollout, then send the result back up the tree. Over time, visit counts and rewards guide
+                        the agent toward better choices.
+                    </p>
+                </article>
+            </div>
+
+            <h2 class="section-title">The 4 Steps</h2>
+            <div class="step-list">
+                <article class="step-item select">
+                    <span class="step-num">01</span>
+                    <div>
+                        <h3>Selection</h3>
+                        <p>Start at the root and follow the best-scoring child nodes, balancing known reward with
+                            less-explored options.</p>
+                    </div>
+                </article>
+                <article class="step-item expand">
+                    <span class="step-num">02</span>
+                    <div>
+                        <h3>Expansion</h3>
+                        <p>When the search reaches a node with untried actions, add one of those actions as a new child
+                            in the tree.</p>
+                    </div>
+                </article>
+                <article class="step-item simulate">
+                    <span class="step-num">03</span>
+                    <div>
+                        <h3>Simulation</h3>
+                        <p>Play forward from the new state using quick rollout actions to estimate whether that path
+                            leads to progress, failure, or a win.</p>
+                    </div>
+                </article>
+                <article class="step-item backprop">
+                    <span class="step-num">04</span>
+                    <div>
+                        <h3>Backpropagation</h3>
+                        <p>Update every node on the path with the rollout result, increasing visit counts and improving
+                            the average value estimate.</p>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section class="tab-panel info-panel" id="aboutTab">
+        <div class="info-shell">
+            <div class="info-kicker">// ABOUT THE PROBLEM</div>
+            <h1>Planning Mario's next move</h1>
+            <p class="info-lead">
+                This project asks an agent to move through a side-scrolling Mario-style level with gaps, enemies, coins,
+                jumps, limited time, and a goal flag. Each action changes the future, so a good move is not always the
+                move that looks best immediately.
+            </p>
+
+            <div class="info-grid three">
+                <article class="info-card">
+                    <h2>The challenge</h2>
+                    <p>
+                        Mario must trade off speed, safety, jumping, coin collection, and obstacle avoidance. A short
+                        greedy choice can run into an enemy or miss the timing for a gap.
+                    </p>
+                </article>
+                <article class="info-card">
+                    <h2>The search space</h2>
+                    <p>
+                        Even with only a few actions, possible futures multiply quickly. Exhaustively checking every
+                        action sequence is too expensive for an interactive visualizer.
+                    </p>
+                </article>
+                <article class="info-card">
+                    <h2>The objective</h2>
+                    <p>
+                        The agent needs actions that maximize progress and score while avoiding terminal failure. That
+                        makes the problem a natural fit for sampled lookahead.
+                    </p>
+                </article>
+            </div>
+
+            <h2 class="section-title">Why MCTS fits</h2>
+            <div class="fit-list">
+                <div class="fit-row">
+                    <span>Looks ahead without brute force</span>
+                    <p>MCTS samples futures instead of enumerating all futures, so it can make useful decisions quickly.
+                    </p>
+                </div>
+                <div class="fit-row">
+                    <span>Balances exploration and exploitation</span>
+                    <p>UCT lets the agent revisit strong paths while still testing actions that might be better.</p>
+                </div>
+                <div class="fit-row">
+                    <span>Works with a simulator</span>
+                    <p>The Mario environment can clone states and roll forward actions, which is exactly what MCTS
+                        needs.</p>
+                </div>
+                <div class="fit-row">
+                    <span>Improves with more iterations</span>
+                    <p>Raising iterations per step gives the tree more evidence, often producing safer and more
+                        purposeful movement.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <script src="mcts.js"></script>
+</body>
+
+</html>
